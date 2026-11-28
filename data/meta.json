@@ -1,0 +1,23 @@
+{
+ "name": "응급의료포털 E-Gen (중앙응급의료센터) 달빛어린이병원",
+ "url": "https://www.e-gen.or.kr/moonlight/main.do",
+ "list_api": "https://www.e-gen.or.kr/moonlight/sidoMlEmogList.do",
+ "detail_page": "https://www.e-gen.or.kr/moonlight/retrieve_moonlight_info.do",
+ "license": "공공기관 공개 자료(사실 정보). 화면 디자인·문구는 옮기지 않음",
+ "collected_at": "2026-11-28 22:01 KST",
+ "reference_month": "2026년 11월",
+ "counts": {
+  "total": 175,
+  "moonlight": 157,
+  "vulnerable": 18,
+  "sido": 16,
+  "sigungu": 128
+ },
+ "files": {
+  "json": "data/hospitals.json",
+  "csv": "data/hospitals.csv",
+  "raw_list": "data/raw/egen_list.json",
+  "raw_details": "data/raw/egen_details.json"
+ },
+ "note": "E-Gen 공개 화면에서 읽은 사실 정보(병원명·주소·전화·진료시간)만 정리했습니다. 화면 문구·디자인은 옮기지 않았습니다. 진료시간은 수시로 바뀌므로 방문 전 전화 확인이 필요합니다."
+}
