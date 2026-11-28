@@ -133,7 +133,7 @@
 
     var tel = (h.tel || "").replace(/[^0-9]/g, "");
     return '' +
-      '<article class="hospital" data-code="' + esc(h.code) + '">' +
+      '<article class="hospital" id="h-' + esc(h.code) + '" data-code="' + esc(h.code) + '">' +
         '<div class="hospital-top">' +
           "<div>" +
             "<h3>" + esc(h.name) + "</h3>" +
@@ -145,8 +145,9 @@
         '<dl class="hours">' + rows + "</dl>" +
         '<div class="hospital-actions">' +
           (tel ? '<a class="btn primary tel" href="tel:' + tel + '">전화 ' + esc(h.tel) + "</a>" : "") +
+          '<button type="button" class="btn ghost map-jump" data-map-code="' + esc(h.code) + '">지도에서 보기</button>' +
           '<a class="btn" target="_blank" rel="noopener" href="https://map.kakao.com/link/search/' +
-            encodeURIComponent(h.name + " " + h.addr) + '">지도에서 보기</a>' +
+            encodeURIComponent(h.name + " " + h.addr) + '">카카오맵</a>' +
         "</div>" +
       "</article>";
   }
@@ -277,6 +278,11 @@
       if (active.length === 1) p.set("f", active[0]);
       var qs = p.toString();
       history.replaceState(null, "", qs ? "?" + qs : location.pathname);
+
+      // 지도 핀도 같은 결과로 걸러지도록 알린다 (map.js)
+      document.dispatchEvent(new CustomEvent("ml-filter", {
+        detail: { codes: rows.map(function (h) { return h.code; }) }
+      }));
     }
 
     $sido.addEventListener("change", function () { fillSigungu(); render(); });
@@ -303,8 +309,84 @@
     });
   }
 
+  /* ---------- 지역별 페이지: 검색·필터 + 지도 연동 ---------- */
+  function initRegionFilter() {
+    var form = document.getElementById("region-filter");
+    var grid = document.getElementById("hospital-grid");
+    var dataEl = document.getElementById("page-data");
+    if (!form || !grid || !dataEl) return;
+    var hospitals;
+    try { hospitals = JSON.parse(dataEl.textContent).hospitals || []; } catch (e) { return; }
+    var byCode = {};
+    hospitals.forEach(function (h) { byCode[h.code] = h; });
+
+    var $q = document.getElementById("rf-q");
+    var $count = document.getElementById("region-count");
+    var $empty = document.getElementById("region-empty");
+    var chips = Array.prototype.slice.call(form.querySelectorAll(".chip[data-rfilter]"));
+    var cards = Array.prototype.slice.call(grid.querySelectorAll(".hospital"));
+    var now = kstNow();
+    var filters = { open: false, sunday: false, late: false, only: false };
+
+    function apply() {
+      var q = ($q && $q.value || "").trim().toLowerCase();
+      var codes = [];
+      cards.forEach(function (card) {
+        var h = byCode[card.getAttribute("data-code")];
+        if (!h) return;
+        var hit = true;
+        if (q) {
+          var hay = (h.name + " " + h.addr + " " + h.sigungu + " " + h.sido).toLowerCase();
+          if (hay.indexOf(q) === -1) hit = false;
+        }
+        if (hit && filters.only && h.kind !== "달빛") hit = false;
+        if (hit && filters.sunday && !h.hours.sun) hit = false;
+        if (hit && filters.late && !closesLate(h, now)) hit = false;
+        if (hit && filters.open && statusOf(h, now).state !== "open") hit = false;
+        card.hidden = !hit;
+        if (hit) codes.push(h.code);
+      });
+      if ($count) $count.innerHTML = "총 <b>" + codes.length + "</b>곳";
+      if ($empty) $empty.hidden = codes.length > 0;
+      chips.forEach(function (c) {
+        var k = c.getAttribute("data-rfilter");
+        c.setAttribute("aria-pressed", filters[k] ? "true" : "false");
+      });
+      document.dispatchEvent(new CustomEvent("ml-filter", { detail: { codes: codes } }));
+    }
+
+    if ($q) $q.addEventListener("input", apply);
+    chips.forEach(function (c) {
+      c.addEventListener("click", function () {
+        var k = c.getAttribute("data-rfilter");
+        filters[k] = !filters[k];
+        apply();
+      });
+    });
+    var reset = document.getElementById("rf-reset");
+    if (reset) reset.addEventListener("click", function () {
+      if ($q) $q.value = "";
+      Object.keys(filters).forEach(function (k) { filters[k] = false; });
+      apply();
+    });
+    apply();
+  }
+
+  // 지도·상태 배지가 공통으로 쓰는 계산 함수를 밖으로 내보낸다 (static/map.js)
+  window.ML = {
+    kstNow: kstNow,
+    hoursFor: hoursFor,
+    statusOf: statusOf,
+    fmtRange: fmtRange,
+    parseRange: parseRange,
+    closesLate: closesLate,
+    hoursRows: hoursRows,
+    esc: esc
+  };
+
   document.addEventListener("DOMContentLoaded", function () {
     initStatusSlots();
     initIndex();
+    initRegionFilter();
   });
 })();

@@ -207,7 +207,7 @@ def card_html(h, with_status_slot=True):
                 '평일 방문 전 전화로 확인하세요.</p>')
     else:
         warn = ""
-    return f'''<article class="hospital" data-code="{esc(h["code"])}">
+    return f'''<article class="hospital" id="h-{esc(h["code"])}" data-code="{esc(h["code"])}">
   <div class="hospital-top">
     <div>
       <h3>{esc(h["name"])}</h3>
@@ -220,7 +220,8 @@ def card_html(h, with_status_slot=True):
   <dl class="hours">{rows}</dl>
   <div class="hospital-actions">
     {f'@@TEL@@' if tel else ''}
-    <a class="btn" target="_blank" rel="noopener" href="https://map.kakao.com/link/search/{esc(h["name"] + " " + h["addr"])}">지도에서 보기</a>
+    <button type="button" class="btn ghost map-jump" data-map-code="{esc(h["code"])}">지도에서 보기</button>
+    <a class="btn" target="_blank" rel="noopener" href="https://map.kakao.com/link/search/{esc(h["name"] + " " + h["addr"])}">카카오맵</a>
   </div>
 </article>'''
 
@@ -233,12 +234,64 @@ def render_card(h, with_status_slot=True):
     return html.replace("@@TEL@@", btn)
 
 
+# ---------------------------------------------------------------- 전체 지도
+def map_panel(hs, area_label="전국"):
+    """상단 전체 지도 패널 — Leaflet + OpenStreetMap (static/leaflet 로컬 벤더링)"""
+    n = len(hs)
+    vul = sum(1 for h in hs if h["kind"] == "취약지")
+    moon = n - vul
+    vul_legend = (
+        f'<span><i class="pin-key pin-vul" aria-hidden="true">야</i>취약지 야간·휴일 <b>{vul}</b></span>'
+        if vul else ""
+    )
+    return f'''<section class="map-panel" id="map-panel" tabindex="-1" aria-labelledby="map-title">
+  <div class="map-head">
+    <div class="map-head-text">
+      <h2 id="map-title">지도에서 한눈에 보기</h2>
+      <p>핀을 누르면 병원 이름·전화·오늘 진료시간과 길찾기 링크가 바로 뜹니다. <b id="map-visible">{n}</b>곳 표시 중</p>
+    </div>
+    <div class="map-legend" aria-label="지도 범례">
+      <span><i class="pin-key pin-moon" aria-hidden="true">달</i>달빛어린이병원 <b>{moon}</b></span>
+      {vul_legend}
+      <span><i class="pin-key pin-ring" aria-hidden="true"></i>지금 진료 중 <b data-map-open-count>0</b></span>
+    </div>
+  </div>
+  <div id="map" role="application" aria-label="{esc(area_label)} 달빛어린이병원 지도"></div>
+  <p class="map-foot">
+    <span>카드의 <b>지도에서 보기</b>를 누르면 해당 병원으로 지도가 이동하고 말풍선이 열립니다.</span>
+    <span>지도 © OpenStreetMap contributors</span>
+  </p>
+  <p class="map-empty" id="map-empty" hidden>조건에 맞는 병원이 없습니다. 필터를 해제해 보세요.</p>
+</section>'''
+
+
+def region_filter_bar(label):
+    return f'''<form class="region-filter" id="region-filter" role="search" onsubmit="return false">
+  <div class="rf-row">
+    <input id="rf-q" type="search" placeholder="{esc(label)}에서 병원 이름·주소로 찾기" autocomplete="off" aria-label="{esc(label)} 병원 검색">
+  </div>
+  <div class="chips" role="group" aria-label="빠른 필터">
+    <button type="button" class="chip" data-rfilter="open" aria-pressed="false"><span class="dot"></span>지금 진료 중</button>
+    <button type="button" class="chip" data-rfilter="sunday" aria-pressed="false">일요일 진료</button>
+    <button type="button" class="chip" data-rfilter="late" aria-pressed="false">평일 밤 11시 이후까지</button>
+    <button type="button" class="chip" data-rfilter="only" aria-pressed="false">달빛어린이병원만</button>
+    <button type="button" class="chip" id="rf-reset">필터 초기화</button>
+  </div>
+</form>'''
+
+
 # ---------------------------------------------------------------- 공통 레이아웃
-def layout(title, description, canonical, body, jsonld=None, rel_root=".", keywords=None):
+def layout(title, description, canonical, body, jsonld=None, rel_root=".", keywords=None,
+           with_map=False):
     jsonld_tag = ""
     if jsonld:
         jsonld_tag = ('<script type="application/ld+json">' +
                       json.dumps(jsonld, ensure_ascii=False) + "</script>")
+    leaflet_css = (f'<link rel="stylesheet" href="{rel_root}/static/leaflet/leaflet.css">'
+                   if with_map else "")
+    leaflet_js = (f'<script src="{rel_root}/static/leaflet/leaflet.js"></script>\n'
+                  if with_map else "")
+    map_js = (f'<script src="{rel_root}/static/map.js" defer></script>\n' if with_map else "")
     return f'''<!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -261,6 +314,7 @@ def layout(title, description, canonical, body, jsonld=None, rel_root=".", keywo
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%2317324d'/%3E%3Cpath d='M20.5 8a8.5 8.5 0 1 0 0 16 9.5 9.5 0 0 1 0-16z' fill='%23ffe9a8'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="{rel_root}/static/style.css">
+{leaflet_css}
 {jsonld_tag}
 </head>
 <body>
@@ -273,6 +327,7 @@ def layout(title, description, canonical, body, jsonld=None, rel_root=".", keywo
     </a>
     <nav class="site-nav" aria-label="주요 메뉴">
       <a href="{rel_root}/index.html#list">병원 찾기</a>
+      <a href="{rel_root}/index.html#map-panel">전체 지도</a>
       <a href="{rel_root}/index.html#guide">이용 안내</a>
       <a href="{rel_root}/index.html#regions">지역별</a>
     </nav>
@@ -299,8 +354,8 @@ def layout(title, description, canonical, body, jsonld=None, rel_root=".", keywo
     </div>
   </div>
 </footer>
-<script src="{rel_root}/static/app.js" defer></script>
-</body>
+{leaflet_js}<script src="{rel_root}/static/app.js" defer></script>
+{map_js}</body>
 </html>
 '''
 
@@ -546,6 +601,10 @@ def build_index(payload):
 </section>
 
 <div class="wrap">
+  {map_panel(hs, "전국")}
+</div>
+
+<div class="wrap">
   <div class="ad-slot tall">광고</div>
 </div>
 
@@ -624,6 +683,7 @@ def build_index(payload):
         f"밤 11시 이후까지 여는 병원을 지역별로 정리했습니다.",
         "index.html", body, jsonld, rel_root=".",
         keywords="전국 야간 소아과,지금 진료 중인 소아과," + BASE_KEYWORDS,
+        with_map=True,
     )
     # 필터용 전체 데이터 (file:// 로 열어도 동작하도록 페이지에 심는다)
     html = html.replace("</body>", f'<script id="hospital-data" type="application/json">{data_json}</script>\n</body>')
@@ -1053,13 +1113,21 @@ def region_page(hs, sido, sigungu=None, city=None, siblings=None, child_regions=
     <p class="meta">기준 {REF_MONTH} · 자료: 응급의료포털 E-Gen · 방문 전 전화 확인 필수</p>
   </header>
 
+  {region_filter_bar(label)}
+
+  {map_panel(hs, label)}
+
   <div class="ad-slot tall">광고</div>
 
   <div class="results-head">
     <h2>{esc(label)} 병원 목록</h2>
-    <p class="results-count">총 <b>{len(hs)}</b>곳</p>
+    <p class="results-count" id="region-count">총 <b>{len(hs)}</b>곳</p>
   </div>
-  <div class="card-grid">{cards}</div>
+  <div class="card-grid" id="hospital-grid">{cards}</div>
+  <div class="empty" id="region-empty" hidden>
+    <h3>조건에 맞는 병원이 없습니다</h3>
+    <p>검색어를 지우거나 필터를 해제해 보세요. 가까운 다른 지역 페이지도 함께 확인해 보세요.</p>
+  </div>
 
   <div class="ad-slot">광고</div>
 
@@ -1114,7 +1182,7 @@ def region_page(hs, sido, sigungu=None, city=None, siblings=None, child_regions=
 '''
 
     html = layout(title, desc, f"regions/{slug}.html", body, jsonld, rel_root="..",
-                  keywords=region_keywords(label, area))
+                  keywords=region_keywords(label, area), with_map=True)
     with open(os.path.join(OUT_REGIONS, slug + ".html"), "w", encoding="utf-8") as f:
         f.write(html)
     return slug
