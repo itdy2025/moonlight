@@ -237,7 +237,7 @@ def layout(title, description, canonical, body, jsonld=None, rel_root="."):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(title)}</title>
 <meta name="description" content="{esc(description)}">
-<meta name="keywords" content="달빛어린이병원,소아 야간 진료,휴일 소아과,야간 소아과,응급실 대신,아이 열,소아청소년과">
+<meta name="keywords" content="달빛어린이병원,달빛병원,소아 야간 진료,휴일 소아과,야간 소아과,응급실 대신,아이 열,소아청소년과">
 <meta name="robots" content="index,follow">
 <meta name="author" content="{SITE_NAME}">
 <link rel="canonical" href="{SITE_URL}/{canonical}">
@@ -315,6 +315,8 @@ COMPARE_ROWS = [
 ]
 
 FAQ = [
+    ("‘달빛병원’과 ‘달빛어린이병원’은 같은 곳인가요?",
+     "같은 곳입니다. 정식 명칭은 보건복지부와 응급의료포털 E-Gen이 쓰는 ‘달빛어린이병원’이고, ‘달빛병원’은 이를 짧게 줄여 부르는 말입니다. 부모들 사이에서는 ‘달빛병원’으로 검색하는 경우도 많아, 이 사이트는 두 이름을 함께 안내합니다. 아래 목록에 있는 곳은 모두 같은 달빛어린이병원 지정 기관입니다."),
     ("달빛어린이병원은 응급실인가요?",
      "아닙니다. 응급실이 아니라 야간·휴일에 문을 여는 소아청소년과 외래입니다. 응급의료기관이 아니므로 중증 환자를 위한 장비와 인력은 갖추지 않은 곳이 많습니다. 아이가 힘들어하거나 증상이 급하면 119에 도움을 요청하세요."),
     ("몇 살까지 진료받을 수 있나요?",
@@ -394,7 +396,7 @@ def build_index(payload):
   <div class="wrap">
     <span class="hero-eyebrow">☾ {REF_MONTH} 기준 · 전국 {counts["moonlight"]}곳</span>
     <h1>밤에 아이가 아플 때,<br><em>지금 문을 연</em> 달빛어린이병원 찾기</h1>
-    <p class="lead">달빛어린이병원은 평일 밤과 주말·공휴일에 소아청소년과 외래로 아이를 볼 수 있도록 지정된 병·의원입니다.
+    <p class="lead">달빛어린이병원(달빛병원)은 평일 밤과 주말·공휴일에 소아청소년과 외래로 아이를 볼 수 있도록 지정된 병·의원입니다.
     응급실보다 가깝고 부담이 적습니다. 지역을 고르고 오늘 진료시간을 확인하세요.</p>
     <div class="hero-stats">
       <div class="stat"><b>{counts["moonlight"]}</b><span>달빛어린이병원</span></div>
@@ -457,6 +459,7 @@ def build_index(payload):
 <section class="guide wrap" id="guide">
   <h2>달빛어린이병원, 이렇게 이용하세요</h2>
   <p>아이가 갑자기 아픈 밤, 응급실까지 갈 정도인지 망설여질 때가 많습니다. 달빛어린이병원의 용도와 이용 순서를 알아두면 그런 밤에 훨씬 빨리 움직일 수 있습니다.</p>
+  <p>이는 ‘달빛병원’으로 줄여 부르는 곳과 같은 제도입니다. 이름만 짧을 뿐, 목록에 있는 곳은 모두 같은 달빛어린이병원 지정 기관입니다.</p>
   {steps_html()}
 
   <h3>응급실과 무엇이 다른가요</h3>
@@ -478,6 +481,7 @@ def build_index(payload):
             {
                 "@type": "WebSite",
                 "name": SITE_NAME,
+                "alternateName": "달빛병원 안내",
                 "url": SITE_URL,
                 "description": SITE_TAGLINE,
                 "inLanguage": "ko",
@@ -497,8 +501,9 @@ def build_index(payload):
     }
 
     html = layout(
-        f"{SITE_NAME} — 전국 달빛어린이병원 찾기 · 야간·휴일 소아 진료시간",
-        f"{REF_MONTH} 기준 전국 {counts['moonlight']}곳 달빛어린이병원의 주소·전화·평일/토요일/일요일/공휴일 진료시간을 한눈에. 지금 진료 중인 곳과 밤 11시 이후까지 여는 병원을 지역별로 찾아보세요.",
+        f"{SITE_NAME} — 전국 달빛어린이병원(달빛병원) 찾기 · 야간·휴일 소아 진료시간",
+        f"{REF_MONTH} 기준 전국 {counts['moonlight']}곳 달빛어린이병원(달빛병원)의 주소·전화·평일/토요일/일요일/공휴일 진료시간을 한눈에. "
+        f"지금 진료 중인 곳과 밤 11시 이후까지 여는 병원을 지역별로 찾아보세요.",
         "index.html", body, jsonld, rel_root=".",
     )
     # 필터용 전체 데이터 (file:// 로 열어도 동작하도록 페이지에 심는다)
@@ -539,7 +544,8 @@ def build_about(payload):
     c = payload["counts"]
     collected = COLLECTED_AT or REF_MONTH
     body = f'''<p class="prose-lead">달빛안내는 밤이나 휴일에 아이가 갑자기 아플 때, 지금 문을 여는 달빛어린이병원을 빠르게 찾을 수 있도록 만든 안내 사이트입니다.
-    응급실까지 갈 정도인지 망설여지는 밤에, 가까운 소아청소년과 외래가 어디까지 열려 있는지 확인하는 것이 이 사이트의 목적입니다.</p>
+    응급실까지 갈 정도인지 망설여지는 밤에, 가까운 소아청소년과 외래가 어디까지 열려 있는지 확인하는 것이 이 사이트의 목적입니다.
+    정식 명칭은 ‘달빛어린이병원’이고, ‘달빛병원’은 이를 짧게 줄여 부르는 말입니다.</p>
 
 <h2>무엇을 정리했나요</h2>
 <p>전국 달빛어린이병원 <strong>{c["moonlight"]}곳</strong>과 취약지 소아 야간·휴일 진료기관 <strong>{c["vulnerable"]}곳</strong>, 모두 <strong>{c["total"]}곳</strong>의
@@ -596,8 +602,8 @@ def build_about(payload):
     }
     static_page(
         "about.html",
-        f"{SITE_NAME} 소개 — 자료 출처와 운영 안내",
-        "달빛안내가 어떤 사이트인지, 병원 정보를 어디서 가져왔는지(응급의료포털 E-Gen), 얼마나 자주 갱신하는지 안내합니다.",
+        f"{SITE_NAME} 소개 — 달빛병원(달빛어린이병원) 자료 출처와 운영 안내",
+        "달빛안내가 어떤 사이트인지, 병원 정보를 어디서 가져왔는지(응급의료포털 E-Gen), 얼마나 자주 갱신하는지 안내합니다. 달빛병원(달빛어린이병원) 진료시간 안내 사이트입니다.",
         f"{SITE_NAME} 소개",
         "밤과 휴일에 아이를 볼 수 있는 병원을 찾는 일을 돕는 안내 사이트입니다. 자료 출처와 운영 방식을 투명하게 적어 둡니다.",
         body,
@@ -838,9 +844,8 @@ def region_page(hs, sido, sigungu=None, city=None, siblings=None, child_regions=
     slug = region_slug(sido, area)
     label = f"{sido} {area}".strip() if area else sido
     h1 = f"{label} 달빛어린이병원 {stats['n']}곳"
-    title = (f"{label} 달빛어린이병원 목록·진료시간 ({REF_MONTH} 기준)" if area else
-             f"{label} 달빛어린이병원 목록·진료시간 ({REF_MONTH} 기준)")
-    desc = (f"{label} 달빛어린이병원 {stats['n']}곳의 주소·전화번호와 평일·토요일·일요일·공휴일 진료시간. "
+    title = f"{label} 달빛어린이병원(달빛병원) 목록·진료시간 ({REF_MONTH} 기준)"
+    desc = (f"{label} 달빛어린이병원(달빛병원) {stats['n']}곳의 주소·전화번호와 평일·토요일·일요일·공휴일 진료시간. "
             f"평일 밤 늦게까지 여는 곳 {stats['late']}곳, 일요일 진료 {stats['sunday']}곳.")
     intro = (f"{label}에서 밤이나 휴일에 아이를 볼 수 있는 달빛어린이병원은 {stats['n']}곳입니다. "
              f"이 가운데 평일 밤 11시 이후까지 진료하는 곳은 {stats['late']}곳, 일요일에도 문을 여는 곳은 "
@@ -889,7 +894,8 @@ def region_page(hs, sido, sigungu=None, city=None, siblings=None, child_regions=
     jsonld = {
         "@context": "https://schema.org",
         "@graph": [
-            {"@type": "CollectionPage", "name": title, "url": f"{SITE_URL}/regions/{slug}.html",
+            {"@type": "CollectionPage", "name": title, "alternateName": f"{label} 달빛병원",
+             "url": f"{SITE_URL}/regions/{slug}.html",
              "inLanguage": "ko", "description": desc},
             {"@type": "ItemList", "name": f"{label} 달빛어린이병원",
              "numberOfItems": len(hs),
@@ -936,6 +942,8 @@ def region_page(hs, sido, sigungu=None, city=None, siblings=None, child_regions=
     <p>{esc(label)}에는 달빛어린이병원이 {stats['n']}곳 있습니다. 밤 9시를 넘겨 아이가 열이 오르거나 배가 아파할 때,
     이 중 오늘 문을 여는 곳을 먼저 확인하세요. 위 목록의 진료시간 표에서 평일·토요일·일요일·공휴일 칸을 각각 확인하면
     오늘 갈 수 있는지 바로 알 수 있습니다.</p>
+    <p>{esc(label)} 달빛병원으로 검색하셨다면 같은 목록입니다. ‘달빛병원’은 달빛어린이병원을 짧게 줄여 부르는 말로,
+    가까운 곳을 급히 찾을 때 흔히 쓰이는 이름입니다. 아래 목록과 위 진료시간 표를 그대로 보시면 됩니다.</p>
 
     <h3>이용 순서</h3>
     {steps_html()}

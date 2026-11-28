@@ -54,6 +54,9 @@ def html_files():
         dirs[:] = [d for d in dirs if d not in (".git", "data", "scripts", "node_modules")]
         for f in files:
             if f.endswith(".html"):
+                # 구글 서치콘솔 소유권 확인 파일(googleXXXXXXXX.html)은 페이지가 아니라 한 줄짜리 텍스트라 검사에서 뺀다.
+                if re.fullmatch(r"google[0-9a-f]+\.html", f):
+                    continue
                 out.append(os.path.join(base, f))
     return sorted(out)
 
