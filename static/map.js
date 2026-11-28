@@ -109,7 +109,7 @@
       '<div class="pp">' +
         '<p class="pp-name">' + esc(h.name) + "</p>" +
         '<div class="pp-badges">' + badgeKind +
-          '<span class="badge">' + esc(h.sido) + " " + esc(h.sigungu) + "</span>" +
+          '<span class="badge">' + esc(h.sigungu) + "</span>" +
           '<span class="status ' + st.state + '">' + esc(st.label) + "</span>" +
         "</div>" +
         '<p class="pp-addr">' + esc(h.addr) + "</p>" +
@@ -138,7 +138,8 @@
       riseOnHover: true,
       keyboard: true
     });
-    m.bindPopup(popupHtml(h), { maxWidth: 296, minWidth: 264, closeButton: true, autoPanPadding: [26, 26] });
+    m.bindPopup(popupHtml(h), { maxWidth: 296, minWidth: 264, closeButton: true,
+                                autoPanPadding: [24, 30], keepInView: true });
     m.on("popupopen", function () { setActive(h.code); });
     m.on("popupclose", function () { setActive(null); });
     m.addTo(map);
@@ -225,7 +226,7 @@
       var panel = document.getElementById("map-panel") || mapEl;
       panel.scrollIntoView({ behavior: "smooth", block: "start" });
     }
-    map.setView([h.lat, h.lng], Math.max(map.getZoom(), 15), { animate: true });
+    map.setView([h.lat, h.lng], Math.max(map.getZoom(), 15), { animate: false });
     m.openPopup();
     return true;
   }
