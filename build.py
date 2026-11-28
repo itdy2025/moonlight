@@ -32,6 +32,15 @@ SITE_NAME = "달빛안내"
 SITE_TAGLINE = "전국 달빛어린이병원 진료시간 안내"
 KST = timezone(timedelta(hours=9))
 
+# 부모들이 실제로 많이 쓰는 연관 검색어(야간 소아과·주말·일요일·공휴일 소아과).
+# 나열이 아니라 문장·FAQ·지역 페이지 안내에 자연스럽게 녹여 쓴다.
+BASE_KEYWORDS = (
+    "달빛어린이병원,달빛병원,야간 소아과,소아과 야간진료,소아 야간진료,"
+    "일요일 소아과,주말 소아과,공휴일 소아과,밤에 여는 소아과,응급실 대신,아이 열,소아청소년과"
+)
+# 지역 페이지 keywords 뒤에 붙는 핵심어(지역어만으로 끝나지 않도록)
+CORE_KEYWORDS = "달빛어린이병원,달빛병원,야간 소아과,소아과 야간진료,일요일 소아과,주말 소아과,공휴일 소아과"
+
 # ---------------------------------------------------------------- 슬러그
 SIDO_SLUG = {
     "서울": "seoul", "부산": "busan", "대구": "daegu", "인천": "incheon",
@@ -225,7 +234,7 @@ def render_card(h, with_status_slot=True):
 
 
 # ---------------------------------------------------------------- 공통 레이아웃
-def layout(title, description, canonical, body, jsonld=None, rel_root="."):
+def layout(title, description, canonical, body, jsonld=None, rel_root=".", keywords=None):
     jsonld_tag = ""
     if jsonld:
         jsonld_tag = ('<script type="application/ld+json">' +
@@ -237,7 +246,7 @@ def layout(title, description, canonical, body, jsonld=None, rel_root="."):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(title)}</title>
 <meta name="description" content="{esc(description)}">
-<meta name="keywords" content="달빛어린이병원,달빛병원,소아 야간 진료,휴일 소아과,야간 소아과,응급실 대신,아이 열,소아청소년과">
+<meta name="keywords" content="{esc(keywords or BASE_KEYWORDS)}">
 <meta name="robots" content="index,follow">
 <meta name="author" content="{SITE_NAME}">
 <link rel="canonical" href="{SITE_URL}/{canonical}">
@@ -351,6 +360,81 @@ def faq_jsonld(items):
     }
 
 
+# ---------------------------------------------------------------- 연관 검색어 보강
+def clock_text(minutes):
+    """마감 시각을 말로 — 1380→밤 11시, 1440→자정, 1500→다음 날 1시"""
+    h, m = divmod(minutes, 60)
+    suffix = f" {m}분" if m else ""
+    if h == 24:
+        return "자정" if m == 0 else f"다음 날 0시{suffix}"
+    if h > 24:
+        return f"다음 날 새벽 {h - 24}시{suffix}"
+    if h < 6:
+        return f"다음 날 새벽 {h}시{suffix}"
+    if h < 12:
+        return f"오전 {h}시{suffix}"
+    if h < 18:
+        return f"오후 {h - 12}시{suffix}"
+    if h < 21:
+        return f"저녁 {h - 12}시{suffix}"
+    return f"밤 {h - 12}시{suffix}"
+
+
+def latest_weekday_close(hs):
+    """지역에서 평일 가장 늦게 마감하는 시각(분). 없으면 None"""
+    best = None
+    for h in hs:
+        for k in ("mon", "tue", "wed", "thu", "fri"):
+            c = closing_minute(h["hours"].get(k, ""))
+            if c and (best is None or c > best):
+                best = c
+    return best
+
+
+def region_keywords(label, area):
+    """지역 페이지 meta keywords — 지역+연관 검색어를 앞에, 공통어를 뒤에"""
+    keys = [
+        f"{label} 야간 소아과",
+        f"{label} 소아과 야간진료",
+        f"{label} 소아 야간진료",
+        f"{label} 일요일 소아과",
+        f"{label} 주말 소아과",
+        f"{label} 공휴일 소아과",
+        f"{label} 달빛어린이병원",
+        f"{label} 달빛병원",
+    ]
+    if area and area != label:
+        keys += [f"{area} 야간 소아과", f"{area} 일요일 소아과", f"{area} 공휴일 소아과"]
+    out = []
+    for k in keys + CORE_KEYWORDS.split(","):
+        k = k.strip()
+        if k and k not in out:
+            out.append(k)
+    return ",".join(out)
+
+
+def region_faq(stats, label, latest):
+    """지역 페이지 FAQ — 지역명을 넣은 야간·일요일·공휴일 소아과 문답"""
+    if latest:
+        latest_text = (f"{label}에서 평일 가장 늦게까지 하는 곳은 {clock_text(latest)}까지 진료합니다.")
+    else:
+        latest_text = f"{label}는 평일 마감 시간이 등록된 곳이 많지 않습니다."
+    return [
+        (f"{label}에 야간 소아과(달빛어린이병원)는 몇 곳 있나요?",
+         f"{label}에는 달빛어린이병원과 취약지 소아 야간·휴일 진료기관이 모두 {stats['n']}곳 있습니다. "
+         f"이 가운데 평일 밤 11시 이후까지 하는 곳이 {stats['late']}곳, 토요일 진료 {stats['saturday']}곳, "
+         f"일요일 진료 {stats['sunday']}곳, 공휴일 진료 {stats['holiday']}곳입니다. 위 목록의 진료시간 표에서 요일별로 확인할 수 있습니다."),
+        (f"{label}에서 일요일이나 공휴일에 문 여는 소아과는 어디인가요?",
+         f"위 목록에서 일요일 칸에 시간이 적힌 곳이 일요일 소아과로 문을 여는 곳입니다. "
+         f"{label}의 일요일 진료는 {stats['sunday']}곳, 공휴일 진료는 {stats['holiday']}곳이 등록되어 있습니다. "
+         "일부 병원은 1·3째주처럼 주차를 나누어 열기 때문에 표에 적힌 주차를 꼭 확인하고, "
+         "명절 연휴에는 운영시간이 따로 공지되므로 방문 전에 전화로 확인하세요."),
+        (f"{label} 소아과 야간진료는 몇 시까지 하나요?",
+         f"{latest_text} 야간 진료 마감은 병원마다 다르고, 진료시간은 접수 기준이라 환자가 몰리면 더 빨리 마감될 수 있습니다. "
+         "출발 전에 전화로 접수 가능 시간과 대기 인원을 함께 물어보세요."),
+    ]
+
+
 def compare_table():
     body = "".join(
         f"<tr><th scope='row'>{esc(a)}</th><td>{esc(b)}</td><td>{esc(c)}</td></tr>"
@@ -373,6 +457,28 @@ def build_index(payload):
     hs = payload["hospitals"]
     counts = payload["counts"]
     stats = region_stats(hs)
+
+    latest = latest_weekday_close(hs)
+    latest_text = (f"전국에서 평일 가장 늦게까지 하는 곳은 {clock_text(latest)}까지 진료합니다."
+                   if latest else "지역마다 다릅니다.")
+    index_keyword_faq = [
+        ("‘야간 소아과’나 ‘소아과 야간진료’로 검색하면 어디를 봐야 하나요?",
+         "달빛어린이병원이 그 역할을 합니다. 동네 소아청소년과는 대개 저녁 6~7시에 문을 닫기 때문에, "
+         "그 뒤에 아이를 볼 수 있도록 평일 밤과 휴일에 소아 외래를 여는 지정 병원이 따로 있습니다. "
+         "위 목록에서 ‘오늘 밤 11시 이후까지’ 필터를 켜면 야간 소아과로 늦게까지 하는 곳만 남습니다."),
+        ("일요일 소아과는 어떻게 찾나요?",
+         f"위 목록에서 ‘일요일 진료’ 필터를 켜면 일요일에 문을 여는 곳만 남습니다. "
+         f"전국 달빛어린이병원 가운데 일요일 진료를 등록한 곳은 {stats['sunday']}곳이고, "
+         "일부 병원은 1·3째주처럼 주차를 나누어 엽니다. 표에 적힌 주차까지 확인하세요."),
+        ("공휴일 소아과는 명절 연휴에도 문을 여나요?",
+         f"공휴일 진료를 등록한 곳은 전국 {stats['holiday']}곳입니다. 다만 명절 당일에는 휴진하거나 운영시간을 줄이는 경우가 많고, "
+         "연휴 운영시간은 보통 연휴 직전에 따로 공지됩니다. 방문 전에 전화로 확인하고, 급하면 119 구급상황관리센터나 "
+         "보건복지상담센터(129)에서 당일 진료 가능한 기관을 안내받으세요."),
+        ("소아과 야간진료는 몇 시까지 하나요?",
+         f"{latest_text} 다만 진료시간은 접수 기준이라 환자가 몰리면 마감이 빨라집니다. "
+         "출발 전에 전화로 접수 가능 시간과 대기 인원을 함께 물어보세요."),
+    ]
+    index_faq = FAQ + index_keyword_faq
 
     sido_counts = {}
     for h in hs:
@@ -397,7 +503,8 @@ def build_index(payload):
     <span class="hero-eyebrow">☾ {REF_MONTH} 기준 · 전국 {counts["moonlight"]}곳</span>
     <h1>밤에 아이가 아플 때,<br><em>지금 문을 연</em> 달빛어린이병원 찾기</h1>
     <p class="lead">달빛어린이병원(달빛병원)은 평일 밤과 주말·공휴일에 소아청소년과 외래로 아이를 볼 수 있도록 지정된 병·의원입니다.
-    응급실보다 가깝고 부담이 적습니다. 지역을 고르고 오늘 진료시간을 확인하세요.</p>
+    응급실보다 가깝고 부담이 적습니다. 부모들이 ‘야간 소아과’ ‘소아과 야간진료’ ‘주말 소아과’ ‘일요일 소아과’ ‘공휴일 소아과’로
+    검색해 찾는 곳도 같은 병원입니다. 지역을 고르고 오늘 진료시간을 확인하세요.</p>
     <div class="hero-stats">
       <div class="stat"><b>{counts["moonlight"]}</b><span>달빛어린이병원</span></div>
       <div class="stat"><b>{stats["late"]}</b><span>평일 밤 11시 이후 진료</span></div>
@@ -460,6 +567,14 @@ def build_index(payload):
   <h2>달빛어린이병원, 이렇게 이용하세요</h2>
   <p>아이가 갑자기 아픈 밤, 응급실까지 갈 정도인지 망설여질 때가 많습니다. 달빛어린이병원의 용도와 이용 순서를 알아두면 그런 밤에 훨씬 빨리 움직일 수 있습니다.</p>
   <p>이는 ‘달빛병원’으로 줄여 부르는 곳과 같은 제도입니다. 이름만 짧을 뿐, 목록에 있는 곳은 모두 같은 달빛어린이병원 지정 기관입니다.</p>
+
+  <h3>야간 소아과·주말 소아과·공휴일 소아과, 이렇게 다릅니다</h3>
+  <p><strong>평일 야간 소아과</strong>는 저녁 6~7시에 동네 소아청소년과가 문을 닫은 뒤에 아이를 볼 수 있는 곳을 말합니다.
+  달빛어린이병원 가운데 {stats['late']}곳은 평일 밤 11시가 넘어서까지 진료하고, 일부는 자정을 넘겨 접수합니다.
+  <strong>주말 소아과</strong>는 토요일 오후와 일요일에 해당합니다. 토요일 오전은 일반 소아과도 정상 진료를 하는 곳이 많아,
+  실제로 병원을 찾게 되는 때는 토요일 늦은 오후부터입니다. <strong>일요일 소아과</strong>로 문을 여는 곳은 {stats['sunday']}곳,
+  <strong>공휴일 소아과</strong> 진료를 등록한 곳은 {stats['holiday']}곳입니다. 공휴일과 명절 연휴는 운영시간이 평소와 달라지므로
+  방문 전에 전화로 확인하는 것이 안전합니다.</p>
   {steps_html()}
 
   <h3>응급실과 무엇이 다른가요</h3>
@@ -471,7 +586,7 @@ def build_index(payload):
   <p>“지금 접수 가능한가요, 마감은 몇 시인가요?” “오늘 야간 진료 선생님이 소아청소년과 전문의인가요?” 두 가지만 물어도 헛걸음을 크게 줄일 수 있습니다. 명절 연휴에는 운영시간이 평소와 달라지므로 연휴 전 공지도 함께 확인하세요.</p>
 
   <h3>자주 묻는 질문</h3>
-  {faq_html(FAQ)}
+  {faq_html(index_faq)}
 </section>
 '''
 
@@ -481,14 +596,16 @@ def build_index(payload):
             {
                 "@type": "WebSite",
                 "name": SITE_NAME,
-                "alternateName": "달빛병원 안내",
+                "alternateName": ["달빛병원 안내", "야간 소아과·주말 소아과 안내", "공휴일 소아과 찾기"],
                 "url": SITE_URL,
-                "description": SITE_TAGLINE,
+                "description": ("전국 달빛어린이병원(달빛병원) 진료시간 안내 — 야간 소아과, "
+                                "일요일·주말 소아과, 공휴일 소아과 검색"),
+                "keywords": "야간 소아과,소아과 야간진료,소아 야간진료,주말 소아과,일요일 소아과,공휴일 소아과,달빛어린이병원,달빛병원",
                 "inLanguage": "ko",
             },
             {
                 "@type": "ItemList",
-                "name": "전국 달빛어린이병원 목록",
+                "name": "전국 달빛어린이병원 목록 — 야간·주말·공휴일 소아과",
                 "numberOfItems": counts["total"],
                 "itemListElement": [
                     {"@type": "ListItem", "position": i + 1,
@@ -496,15 +613,17 @@ def build_index(payload):
                     for i, h in enumerate(hs[:30])
                 ],
             },
-            faq_jsonld(FAQ),
+            faq_jsonld(index_faq),
         ],
     }
 
     html = layout(
-        f"{SITE_NAME} — 전국 달빛어린이병원(달빛병원) 찾기 · 야간·휴일 소아 진료시간",
-        f"{REF_MONTH} 기준 전국 {counts['moonlight']}곳 달빛어린이병원(달빛병원)의 주소·전화·평일/토요일/일요일/공휴일 진료시간을 한눈에. "
-        f"지금 진료 중인 곳과 밤 11시 이후까지 여는 병원을 지역별로 찾아보세요.",
+        f"{SITE_NAME} — 야간·주말·공휴일 소아과 진료시간 · 전국 달빛어린이병원(달빛병원)",
+        f"{REF_MONTH} 기준 전국 {counts['moonlight']}곳 달빛어린이병원(달빛병원)의 주소·전화·진료시간을 한눈에. "
+        f"야간 소아과·일요일·주말·공휴일 소아과로 검색하는 부모를 위해 지금 진료 중인 곳과 "
+        f"밤 11시 이후까지 여는 병원을 지역별로 정리했습니다.",
         "index.html", body, jsonld, rel_root=".",
+        keywords="전국 야간 소아과,지금 진료 중인 소아과," + BASE_KEYWORDS,
     )
     # 필터용 전체 데이터 (file:// 로 열어도 동작하도록 페이지에 심는다)
     html = html.replace("</body>", f'<script id="hospital-data" type="application/json">{data_json}</script>\n</body>')
@@ -843,11 +962,14 @@ def region_page(hs, sido, sigungu=None, city=None, siblings=None, child_regions=
     area = sigungu or city
     slug = region_slug(sido, area)
     label = f"{sido} {area}".strip() if area else sido
-    h1 = f"{label} 달빛어린이병원 {stats['n']}곳"
-    title = f"{label} 달빛어린이병원(달빛병원) 목록·진료시간 ({REF_MONTH} 기준)"
-    desc = (f"{label} 달빛어린이병원(달빛병원) {stats['n']}곳의 주소·전화번호와 평일·토요일·일요일·공휴일 진료시간. "
-            f"평일 밤 늦게까지 여는 곳 {stats['late']}곳, 일요일 진료 {stats['sunday']}곳.")
+    h1 = f"{label} 야간·주말 소아과 진료시간 · 달빛어린이병원 {stats['n']}곳"
+    title = f"{label} 야간·주말 소아과 진료시간 — 달빛어린이병원 {stats['n']}곳 ({REF_MONTH})"
+    desc = (f"{label} 야간 소아과·일요일·주말·공휴일 소아과 진료시간. "
+            f"달빛어린이병원(달빛병원) {stats['n']}곳의 주소·전화번호와 평일·토요일·일요일·공휴일 진료시간을 한눈에. "
+            f"평일 밤 11시 이후 {stats['late']}곳, 일요일 진료 {stats['sunday']}곳.")
+    region_faq_items = region_faq(stats, label, latest_weekday_close(hs))
     intro = (f"{label}에서 밤이나 휴일에 아이를 볼 수 있는 달빛어린이병원은 {stats['n']}곳입니다. "
+             f"{label} 야간 소아과나 일요일·주말 소아과, 공휴일 소아과를 찾을 때 이 목록을 그대로 보시면 됩니다. "
              f"이 가운데 평일 밤 11시 이후까지 진료하는 곳은 {stats['late']}곳, 일요일에도 문을 여는 곳은 "
              f"{stats['sunday']}곳, 공휴일 진료가 등록된 곳은 {stats['holiday']}곳입니다.")
     if stats["vulnerable"]:
@@ -894,9 +1016,13 @@ def region_page(hs, sido, sigungu=None, city=None, siblings=None, child_regions=
     jsonld = {
         "@context": "https://schema.org",
         "@graph": [
-            {"@type": "CollectionPage", "name": title, "alternateName": f"{label} 달빛병원",
+            {"@type": "CollectionPage", "name": title,
+             "alternateName": [f"{label} 달빛병원", f"{label} 야간 소아과",
+                               f"{label} 주말 소아과", f"{label} 공휴일 소아과"],
              "url": f"{SITE_URL}/regions/{slug}.html",
-             "inLanguage": "ko", "description": desc},
+             "inLanguage": "ko", "description": desc,
+             "keywords": region_keywords(label, area),
+             "areaServed": {"@type": "AdministrativeArea", "name": label}},
             {"@type": "ItemList", "name": f"{label} 달빛어린이병원",
              "numberOfItems": len(hs),
              "itemListElement": [
@@ -911,7 +1037,7 @@ def region_page(hs, sido, sigungu=None, city=None, siblings=None, child_regions=
                  }}
                  for i, h in enumerate(hs)
              ]},
-            faq_jsonld(FAQ),
+            faq_jsonld(region_faq_items + FAQ),
         ],
     }
 
@@ -945,6 +1071,15 @@ def region_page(hs, sido, sigungu=None, city=None, siblings=None, child_regions=
     <p>{esc(label)} 달빛병원으로 검색하셨다면 같은 목록입니다. ‘달빛병원’은 달빛어린이병원을 짧게 줄여 부르는 말로,
     가까운 곳을 급히 찾을 때 흔히 쓰이는 이름입니다. 아래 목록과 위 진료시간 표를 그대로 보시면 됩니다.</p>
 
+    <h3>{esc(label)} 야간 소아과·주말·공휴일 소아과 찾는 법</h3>
+    <p>동네 소아청소년과는 보통 저녁 6~7시에 문을 닫습니다. 그 뒤에 아이가 열이 오르면 부모들은 ‘{esc(label)} 야간 소아과’나
+    ‘{esc(area or label)} 소아과 야간진료’로 검색하게 되는데, 그때 볼 수 있는 곳이 위 목록의 달빛어린이병원입니다.
+    표의 평일 칸에 적힌 시간이 오늘 밤 몇 시까지 접수하는지를 보여주며, 이 가운데 {stats['late']}곳은 밤 11시가 넘어서까지 진료합니다.</p>
+    <p>토요일 오전은 동네 소아과도 정상 진료를 하는 곳이 많아 ‘주말 소아과’ 검색은 토요일 오후 늦은 시간이나 일요일·공휴일에 더 요긴합니다.
+    {esc(label)}에서 토요일 진료를 등록한 곳은 {stats['saturday']}곳, 일요일 소아과로 문을 여는 곳은 {stats['sunday']}곳,
+    공휴일 진료를 등록한 곳은 {stats['holiday']}곳입니다. 일요일과 공휴일에는 문을 여는 곳이 크게 줄어드니
+    몇째 주 일요일에 여는지와 명절 연휴 운영 공지를 표에서 함께 확인하세요.</p>
+
     <h3>이용 순서</h3>
     {steps_html()}
 
@@ -966,8 +1101,8 @@ def region_page(hs, sido, sigungu=None, city=None, siblings=None, child_regions=
   {nearby}
 
   <section class="guide">
-    <h2>자주 묻는 질문</h2>
-    {faq_html(FAQ)}
+    <h2>{esc(label)} 야간 소아과·주말 소아과 자주 묻는 질문</h2>
+    {faq_html(region_faq_items + FAQ)}
   </section>
 
   <div class="pager">
@@ -978,7 +1113,8 @@ def region_page(hs, sido, sigungu=None, city=None, siblings=None, child_regions=
 <script id="page-data" type="application/json">{data_json}</script>
 '''
 
-    html = layout(title, desc, f"regions/{slug}.html", body, jsonld, rel_root="..")
+    html = layout(title, desc, f"regions/{slug}.html", body, jsonld, rel_root="..",
+                  keywords=region_keywords(label, area))
     with open(os.path.join(OUT_REGIONS, slug + ".html"), "w", encoding="utf-8") as f:
         f.write(html)
     return slug
